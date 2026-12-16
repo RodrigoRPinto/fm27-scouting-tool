@@ -35,3 +35,17 @@ def filtrar_jogadores(jogadores: list[Jogador], posicao_desejada: str | None = N
         filtrados.append(jogador)
 
     return filtrados
+
+def rankear_por_score(jogadores: list[Jogador], posicao: str | None = None, prioridades: dict[str, int] | None = None, 
+                      top_n: int = 20 ) -> list[tuple[Jogador, float]]:
+    resultado = []
+    for jogador in jogadores:
+        score = jogador.calcular_score(posicao, prioridades)
+        resultado.append((jogador, score))
+
+    resultado.sort(key=lambda item: item[1], reverse=True)
+    return resultado[:top_n]
+        
+    
+
+

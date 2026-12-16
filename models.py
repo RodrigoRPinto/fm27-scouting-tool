@@ -140,16 +140,28 @@ class Jogador:
                 posicao_melhor.append(posicao)
         return posicao_melhor
 
-    def calcular_score(self, posicao, prioridades: dict[str, int]) -> float:
+    def calcular_score(self, posicao: str | None = None, prioridades: dict[str, int] | None = None ) -> float:
+        if posicao is None and not prioridades:
+            candidatas= self.melhor_posicao()
+            if not candidatas:
+                return 0.0
+            return max(self.calcular_score(pos) for pos in candidatas)
+        
+        if prioridades is None:
+            prioridades = {}
+
         soma_atributos=0
         numero_atributos=0
-        for atributo in self.ATRIBUTOS_BASE_POSICAO.get(posicao.lower(), []):
-            if atributo not in prioridades:
-                soma_atributos += self.atributos.get(atributo, 0.0)
-                numero_atributos += 1
+        if posicao is not None:
+            for atributo in self.ATRIBUTOS_BASE_POSICAO.get(posicao.lower(), []):
+                if atributo not in prioridades:
+                    soma_atributos += self.atributos.get(atributo, 0.0)
+                    numero_atributos += 1
+    
         for atributo, prioridade in prioridades.items():
             soma_atributos += prioridade * self.atributos.get(atributo, 0.0)
             numero_atributos += prioridade
+
         if numero_atributos == 0:
             return 0.0
         score = soma_atributos / numero_atributos
