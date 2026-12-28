@@ -2,6 +2,29 @@ from dataclasses import dataclass
 from datetime import date
 from typing import ClassVar
 
+CATEGORIAS_ATRIBUTOS: dict[str, list[str]] = {
+    "Técnicos": [
+        "corners", "crossing", "dribbling", "finishing", "first_touch",
+        "free_kick_taking", "heading", "long_shots", "long_throws",
+        "marking", "passing", "penalty_taking", "tackling", "technique",
+    ],
+    "Mentais": [
+        "aggression", "anticipation", "bravery", "composure", "concentration",
+        "decisions", "determination", "flair", "leadership", "off_the_ball",
+        "positioning", "teamwork", "vision", "work_rate",
+    ],
+    "Físicos": [
+        "acceleration", "agility", "balance", "jumping_reach",
+        "natural_fitness", "pace", "stamina", "strength",
+    ],
+    "Guarda-Redes": [
+        "aerial_reach", "command_of_area", "communication", "eccentricity",
+        "handling", "kicking", "one_on_ones", "punching",
+        "reflexes", "rushing_out", "throwing",
+    ],
+}
+
+
 @dataclass
 class Jogador:
     uid: int
@@ -107,7 +130,7 @@ class Jogador:
 
         atributos = {}
         for atributo in cls.nomes_atributos:
-            atributos[atributo] = round(getattr(jogador.attributes, atributo, 0) / 5.0, 1)
+            atributos[atributo] = round(getattr(jogador.attributes, atributo, 0), 1)
         return cls(
             uid=id,
             nome=nome,
