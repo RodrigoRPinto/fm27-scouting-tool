@@ -1,3 +1,9 @@
+# ==========================================
+# FM27 Scouting Tool
+# Made by Rodrigo Pinto (© 2026)
+# ==========================================
+
+
 from dataclasses import dataclass
 from datetime import date
 from typing import ClassVar
@@ -32,6 +38,7 @@ class Jogador:
     idade: int
     clube: str
     salario: int
+    valor_mercado: int | None
     fim_contrato: date | None
     posicoes: dict[str, int]
     atributos: dict[str, float]
@@ -117,7 +124,8 @@ class Jogador:
         idade = jogador.age
         if jogador.contract is not None and jogador.contract.club_name is not None:
             clube = jogador.contract.club_name
-            salario = jogador.contract.wage or 0
+            salario = round((jogador.contract.wage or 0) * 52 / 12)
+
             fim_contrato = jogador.contract.end
         else:
             clube = "Sem Clube"
@@ -131,12 +139,18 @@ class Jogador:
         atributos = {}
         for atributo in cls.nomes_atributos:
             atributos[atributo] = round(getattr(jogador.attributes, atributo, 0), 1)
+
+        valor_mercado = getattr(jogador, "transfer_value", None)
+        if valor_mercado is not None:
+            valor_mercado = int(valor_mercado)
+
         return cls(
             uid=id,
             nome=nome,
             idade=idade,
             clube=clube,
             salario=salario,
+            valor_mercado=valor_mercado,
             fim_contrato=fim_contrato,
             posicoes=posicoes,
             atributos=atributos,

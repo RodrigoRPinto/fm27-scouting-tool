@@ -1,3 +1,9 @@
+# ==========================================
+# FM27 Scouting Tool
+# Made by Rodrigo Pinto (© 2026)
+# ==========================================
+
+
 from datetime import date
 from pathlib import Path
 import warnings

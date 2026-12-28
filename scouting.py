@@ -1,29 +1,54 @@
+# ==========================================
+# FM27 Scouting Tool
+# Made by Rodrigo Pinto (© 2026)
+# ==========================================
+
+
 from models import Jogador
 from datetime import date
 
-def filtrar_jogadores(jogadores: list[Jogador], posicao_desejada: str | None = None, familiaridade_posicao_min: int = 15, 
-                      idade_max: int | None = None, idade_min: int = 0, salario_max : int | None = None, 
-                      atributos_minimos: dict[str, float] | None = None) -> list[Jogador]:
+def filtrar_jogadores(
+    jogadores: list[Jogador],
+    posicao_desejada: str | None = None,
+    familiaridade_posicao_min: int = 15,
+    idade_max: int | None = None,
+    idade_min: int = 0,
+    salario_max: int | None = None,
+    valor_max: int | None = None,
+    nome_pesquisa: str | None = None,
+    atributos_minimos: dict[str, float] | None = None,
+) -> list[Jogador]:
     filtrados = []
+    termo_nome = nome_pesquisa.strip().lower() if nome_pesquisa else None
 
     for jogador in jogadores:
+        if termo_nome and termo_nome not in (jogador.nome or "").lower():
+            continue
+
         if posicao_desejada is not None:
             familiaridade = jogador.posicoes.get(posicao_desejada.lower(), 0)
             if familiaridade < familiaridade_posicao_min:
                 continue
 
-        if (idade_max is not None):
-            if jogador.idade > idade_max:
+        if jogador.idade is None:
+            if idade_max is not None or idade_min > 0:
                 continue
-        
-        if jogador.idade < idade_min:
-            continue
+        else:
+            if idade_max is not None and jogador.idade > idade_max:
+                continue
+            if jogador.idade < idade_min:
+                continue
 
         if salario_max is not None:
             if jogador.salario > salario_max:
                 continue
 
-        if(atributos_minimos is not None):
+        if valor_max is not None:
+            val = jogador.valor_mercado or 0
+            if val > valor_max:
+                continue
+
+        if atributos_minimos is not None:
             passou = True
             for atributo, min_valor in atributos_minimos.items():
                 valor_atributo = jogador.atributos.get(atributo, 0)
@@ -36,6 +61,7 @@ def filtrar_jogadores(jogadores: list[Jogador], posicao_desejada: str | None = N
         filtrados.append(jogador)
 
     return filtrados
+
 
 def rankear_por_score(jogadores: list[Jogador], posicao: str | None = None, prioridades: dict[str, int] | None = None, 
                       top_n: int = 20 ) -> list[tuple[Jogador, float]]:
