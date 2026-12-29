@@ -60,7 +60,8 @@ def filtrar_jogadores(
                 continue
 
         if salario_max is not None:
-            if jogador.salario > salario_max:
+            sal = jogador.salario or 0
+            if sal > salario_max:
                 continue
 
         if valor_max is not None:
@@ -86,12 +87,15 @@ def filtrar_jogadores(
 def rankear_por_score(
     jogadores: list[Jogador],
     posicao: str | None = None,
+    posicoes: list[str] | tuple[str, ...] | None = None,
+    modo_score: str = "max",
     prioridades: dict[str, int] | None = None,
     top_n: int = 20,
 ) -> list[tuple[Jogador, float]]:
+    alvos_pos = resolver_posicoes_score(posicao, posicoes)
     resultado = []
     for jogador in jogadores:
-        score = jogador.calcular_score(posicao, prioridades)
+        score = score_multi_posicao(jogador, alvos_pos, prioridades, modo_score)
         resultado.append((jogador, score))
 
     resultado.sort(key=lambda item: item[1], reverse=True)
@@ -100,23 +104,30 @@ def rankear_por_score(
 
 def encontrar_oportunidades_livres(
     jogadores: list[Jogador],
-    data_atual: date,
+    data_atual: date | None,
     meses: int = 6,
     score_min: float | None = None,
     numero_jogadores: int = 20,
     posicao: str | None = None,
+    posicoes: list[str] | tuple[str, ...] | None = None,
+    modo_score: str = "max",
     prioridades: dict[str, int] | None = None,
     incluir_jogadores_livres: bool = True,
 ) -> list[tuple[Jogador, float]]:
+    alvos_pos = resolver_posicoes_score(posicao, posicoes)
     resultado = []
 
     for jogador in jogadores:
         sem_clube = incluir_jogadores_livres and (jogador.fim_contrato is None or jogador.clube == "Sem Clube")
-        a_terminar = jogador.contrato_a_terminar(data_atual, meses)
+        a_terminar = (
+            jogador.contrato_a_terminar(data_atual, meses)
+            if data_atual is not None
+            else False
+        )
         if not (sem_clube or a_terminar):
             continue
 
-        score = jogador.calcular_score(posicao, prioridades)
+        score = score_multi_posicao(jogador, alvos_pos, prioridades, modo_score)
 
         if (score_min is not None) and score < score_min:
             continue
@@ -125,3 +136,39 @@ def encontrar_oportunidades_livres(
 
     resultado.sort(key=lambda item: item[1], reverse=True)
     return resultado[:numero_jogadores]
+
+
+def score_multi_posicao(
+    jogador: Jogador,
+    posicoes: list[str] | tuple[str, ...] | None,
+    prioridades: dict[str, int] | None = None,
+    modo_score: str = "max",  # "max" | "avg" | "first"
+) -> float:
+    if not posicoes:
+        return jogador.calcular_score(None, prioridades)
+
+    limpas = [p.strip().lower() for p in posicoes if p and p.strip()]
+    if not limpas:
+        return jogador.calcular_score(None, prioridades)
+
+    modo = (modo_score or "max").strip().lower()
+    if modo == "first":
+        return jogador.calcular_score(limpas[0], prioridades)
+
+    scores = [jogador.calcular_score(p, prioridades) for p in limpas]
+    if modo == "avg":
+        return sum(scores) / len(scores)
+    return max(scores)
+
+
+def resolver_posicoes_score(
+    posicao: str | None,
+    posicoes: list[str] | tuple[str, ...] | None,
+) -> list[str] | None:
+    if posicoes:
+        limpas = [p.strip().lower() for p in posicoes if p and p.strip()]
+        if limpas:
+            return limpas
+    if posicao and posicao.strip():
+        return [posicao.strip().lower()]
+    return None
