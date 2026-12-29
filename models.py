@@ -42,6 +42,8 @@ class Jogador:
     fim_contrato: date | None
     posicoes: dict[str, int]
     atributos: dict[str, float]
+    potencial: int | None = None
+    capacidade_atual: int | None = None
     posicoes_possiveis: ClassVar[list[str]] = ['gk', 'dc', 'dl', 'dr', 'wbl', 'wbr', 'dm', 'mc', 'ml', 'mr', 'aml', 'amc', 'amr', 'stc']
     nomes_atributos: ClassVar[list[str]] = [
     # Técnicos
@@ -144,6 +146,11 @@ class Jogador:
         if valor_mercado is not None:
             valor_mercado = int(valor_mercado)
 
+        ability = getattr(jogador, "ability", None)
+        potencial = getattr(ability, "potential", None) if ability is not None else None
+        capacidade_atual = getattr(ability, "current", None) if ability is not None else None
+
+
         return cls(
             uid=id,
             nome=nome,
@@ -154,6 +161,8 @@ class Jogador:
             fim_contrato=fim_contrato,
             posicoes=posicoes,
             atributos=atributos,
+            potencial=potencial,
+            capacidade_atual=capacidade_atual
         )
 
     def contrato_a_terminar(self, data_atual: date, meses: int =6) -> bool:

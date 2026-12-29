@@ -76,14 +76,21 @@ class JanelaFichaJogador(ctk.CTkToplevel):
         lbl_salario = t("col_salario", idioma)
         lbl_contrato = t("col_contrato", idioma)
         lbl_score = t("col_score", idioma)
+        lbl_ca = t("col_ca", idioma)
+        lbl_pa = t("col_pa", idioma)
 
         clube = jogador.clube
         if clube == "Sem Clube" and idioma == "EN":
             clube = "Free Agent"
 
+        ca_texto = str(jogador.capacidade_atual) if jogador.capacidade_atual is not None else "-"
+        pa_texto = str(jogador.potencial) if jogador.potencial is not None else "-"
+
         info_texto = (
             f"{lbl_clube}: {clube}   |   "
             f"{lbl_idade}: {jogador.idade if jogador.idade is not None else '-'}   |   "
+            f"{lbl_ca}: {ca_texto}   |   "
+            f"{lbl_pa}: {pa_texto}   |   "
             f"{lbl_valor}: {formatar_valor_mercado(jogador.valor_mercado)}   |   "
             f"{lbl_salario}: {formatar_salario(jogador.salario, idioma)}   |   "
             f"{lbl_contrato}: {contrato}   |   "
@@ -146,6 +153,7 @@ class JanelaFichaJogador(ctk.CTkToplevel):
                     font=("Segoe UI", 12, "bold"),
                     text_color=cor_atributo(val),
                 ).grid(row=linha, column=coluna + 1, padx=(0, 20), pady=2, sticky="e")
+
 
 class JanelaAtributosEPrioridades(ctk.CTkToplevel):
     def __init__(
@@ -282,8 +290,8 @@ class App(ctk.CTk):
     def __init__(self):
         super().__init__()
         self.title("FM27 Scouting Tool — Made by Rodrigo Pinto")
-        self.geometry("1280x760")
-        self.minsize(1060, 660)
+        self.geometry("1360x760")
+        self.minsize(1120, 660)
 
         self.idioma: str = "PT"
         self.nome_save_atual: str | None = None
@@ -295,6 +303,9 @@ class App(ctk.CTk):
         self.ordem_coluna: str | None = None
         self.ordem_reversa: bool = False
         self.titulos_colunas: dict[str, str] = {}
+
+        self.mostrar_ca_var = ctk.BooleanVar(value=False)
+        self.mostrar_pa_var = ctk.BooleanVar(value=False)
 
         self._construir_barra_topo()
         self._construir_filtros()
@@ -394,19 +405,38 @@ class App(ctk.CTk):
         self.ent_top_n.insert(0, "50")
         self.ent_top_n.grid(row=0, column=13, padx=(0, 10), pady=10)
 
-        # Linha 2: Botão unificado + checkbox livres + Reset + Pesquisar + Exportar
+        # Linha 2: Botão unificado + checkboxes + Reset + Pesquisar + Exportar
         self.btn_atributos = ctk.CTkButton(
             frame_filtros,
             text=t("atributos_prio", self.idioma, min=0, prio=0),
             fg_color="#5e35b1",
             hover_color="#4527a0",
-            width=255,
+            width=240,
             command=self.abrir_atributos_e_prioridades,
         )
-        self.btn_atributos.grid(row=1, column=0, columnspan=4, padx=(10, 12), pady=(0, 10), sticky="w")
+        self.btn_atributos.grid(row=1, column=0, columnspan=4, padx=(10, 10), pady=(0, 10), sticky="w")
 
-        self.chk_livres = ctk.CTkCheckBox(frame_filtros, text=t("so_livres", self.idioma))
-        self.chk_livres.grid(row=1, column=4, columnspan=4, padx=(0, 10), pady=(0, 10), sticky="w")
+        frame_checks = ctk.CTkFrame(frame_filtros, fg_color="transparent")
+        frame_checks.grid(row=1, column=4, columnspan=6, padx=(0, 10), pady=(0, 10), sticky="w")
+
+        self.chk_livres = ctk.CTkCheckBox(frame_checks, text=t("so_livres", self.idioma))
+        self.chk_livres.pack(side="left", padx=(0, 14))
+
+        self.chk_mostrar_ca = ctk.CTkCheckBox(
+            frame_checks,
+            text=t("mostrar_ca", self.idioma),
+            variable=self.mostrar_ca_var,
+            command=self._ao_alterar_colunas_ca_pa,
+        )
+        self.chk_mostrar_ca.pack(side="left", padx=(0, 12))
+
+        self.chk_mostrar_pa = ctk.CTkCheckBox(
+            frame_checks,
+            text=t("mostrar_pa", self.idioma),
+            variable=self.mostrar_pa_var,
+            command=self._ao_alterar_colunas_ca_pa,
+        )
+        self.chk_mostrar_pa.pack(side="left")
 
         self.btn_reset = ctk.CTkButton(
             frame_filtros,
@@ -416,7 +446,7 @@ class App(ctk.CTk):
             hover_color="#8e0000",
             command=self.resetar_filtros,
         )
-        self.btn_reset.grid(row=1, column=8, padx=(0, 8), pady=(0, 10), sticky="e")
+        self.btn_reset.grid(row=1, column=10, columnspan=2, padx=(0, 8), pady=(0, 10), sticky="e")
 
         self.btn_pesquisar = ctk.CTkButton(
             frame_filtros,
@@ -424,7 +454,7 @@ class App(ctk.CTk):
             width=105,
             command=self.pesquisar,
         )
-        self.btn_pesquisar.grid(row=1, column=9, columnspan=2, padx=(0, 8), pady=(0, 10), sticky="e")
+        self.btn_pesquisar.grid(row=1, column=12, padx=(0, 8), pady=(0, 10), sticky="e")
 
         self.btn_exportar = ctk.CTkButton(
             frame_filtros,
@@ -434,7 +464,7 @@ class App(ctk.CTk):
             hover_color="#1b5e20",
             command=self.exportar_csv,
         )
-        self.btn_exportar.grid(row=1, column=11, columnspan=3, padx=(0, 10), pady=(0, 10), sticky="e")
+        self.btn_exportar.grid(row=1, column=13, padx=(0, 10), pady=(0, 10), sticky="e")
 
     def _construir_tabela(self):
         frame_tabela = ctk.CTkFrame(self)
@@ -460,20 +490,22 @@ class App(ctk.CTk):
         )
         estilo.map("Treeview", background=[("selected", "#1f538d")])
 
-        colunas = ("nome", "pos", "idade", "clube", "valor", "salario", "contrato", "score")
+        colunas = ("nome", "pos", "idade", "clube", "ca", "pa", "valor", "salario", "contrato", "score")
         self.tabela = ttk.Treeview(frame_tabela, columns=colunas, show="headings")
 
         self._definir_titulos_colunas()
 
         larguras = {
-            "nome": (220, "w"),
-            "pos": (110, "center"),
-            "idade": (65, "center"),
-            "clube": (210, "w"),
-            "valor": (100, "e"),
-            "salario": (115, "e"),
-            "contrato": (125, "center"),
-            "score": (85, "center"),
+            "nome": (210, "w"),
+            "pos": (105, "center"),
+            "idade": (60, "center"),
+            "clube": (195, "w"),
+            "ca": (55, "center"),
+            "pa": (55, "center"),
+            "valor": (95, "e"),
+            "salario": (110, "e"),
+            "contrato": (120, "center"),
+            "score": (80, "center"),
         }
 
         for col, (largura, alinhamento) in larguras.items():
@@ -483,6 +515,8 @@ class App(ctk.CTk):
                 command=lambda c=col: self.ordenar_por_coluna(c),
             )
             self.tabela.column(col, width=largura, anchor=alinhamento)
+
+        self._aplicar_visibilidade_colunas_ca_pa()
 
         self.tabela.bind("<Double-1>", self.abrir_ficha_jogador)
 
@@ -498,11 +532,27 @@ class App(ctk.CTk):
             "pos": t("col_pos", self.idioma),
             "idade": t("col_idade", self.idioma),
             "clube": t("col_clube", self.idioma),
+            "ca": t("col_ca", self.idioma),
+            "pa": t("col_pa", self.idioma),
             "valor": t("col_valor", self.idioma),
             "salario": t("col_salario", self.idioma),
             "contrato": t("col_contrato", self.idioma),
             "score": t("col_score", self.idioma),
         }
+
+    def _aplicar_visibilidade_colunas_ca_pa(self):
+        visiveis = ["nome", "pos", "idade", "clube"]
+        if self.mostrar_ca_var.get():
+            visiveis.append("ca")
+        if self.mostrar_pa_var.get():
+            visiveis.append("pa")
+        visiveis.extend(["valor", "salario", "contrato", "score"])
+        self.tabela["displaycolumns"] = tuple(visiveis)
+
+    def _ao_alterar_colunas_ca_pa(self):
+        self._aplicar_visibilidade_colunas_ca_pa()
+        if self.resultados_atuais:
+            self._atualizar_tabela(self.resultados_atuais)
 
     # --- MUDANÇA DE IDIOMA ---
     def mudar_idioma(self, novo_idioma: str):
@@ -532,6 +582,8 @@ class App(ctk.CTk):
 
         self._atualizar_texto_btn_atributos()
         self.chk_livres.configure(text=t("so_livres", self.idioma))
+        self.chk_mostrar_ca.configure(text=t("mostrar_ca", self.idioma))
+        self.chk_mostrar_pa.configure(text=t("mostrar_pa", self.idioma))
         self.btn_reset.configure(text=t("reset_filtros", self.idioma))
         self.btn_pesquisar.configure(text=t("pesquisar", self.idioma))
         self.btn_exportar.configure(text=t("exportar_csv", self.idioma))
@@ -647,7 +699,9 @@ class App(ctk.CTk):
             return
 
         self.btn_carregar.configure(state="disabled", text=t("a_carregar", self.idioma))
-        self.lbl_estado.configure(text=f"A ler {Path(caminho).name}..." if self.idioma == "PT" else f"Reading {Path(caminho).name}...")
+        self.lbl_estado.configure(
+            text=f"A ler {Path(caminho).name}..." if self.idioma == "PT" else f"Reading {Path(caminho).name}..."
+        )
         threading.Thread(target=self._carregar_em_background, args=(caminho,), daemon=True).start()
 
     def _carregar_em_background(self, caminho: str):
@@ -786,6 +840,10 @@ class App(ctk.CTk):
                 return jogador.idade if jogador.idade is not None else -1
             if coluna == "clube":
                 return (jogador.clube or "").lower()
+            if coluna == "ca":
+                return jogador.capacidade_atual if jogador.capacidade_atual is not None else -1
+            if coluna == "pa":
+                return jogador.potencial if jogador.potencial is not None else -1
             if coluna == "valor":
                 return jogador.valor_mercado or 0
             if coluna == "salario":
@@ -818,6 +876,8 @@ class App(ctk.CTk):
                     melhores_pos,
                     jogador.idade if jogador.idade is not None else "-",
                     clube,
+                    jogador.capacidade_atual if jogador.capacidade_atual is not None else "-",
+                    jogador.potencial if jogador.potencial is not None else "-",
                     formatar_valor_mercado(jogador.valor_mercado),
                     formatar_salario(jogador.salario, self.idioma),
                     contrato,
@@ -846,6 +906,7 @@ class App(ctk.CTk):
             )
         except Exception as erro:
             messagebox.showerror("Erro" if self.idioma == "PT" else "Error", str(erro))
+
 
 if __name__ == "__main__":
     app = App()
