@@ -291,7 +291,7 @@ class App(ctk.CTk):
         super().__init__()
         self.title("FM27 Scouting Tool — Made by Rodrigo Pinto")
         self.geometry("1360x760")
-        self.minsize(1120, 660)
+        self.minsize(1000, 620)
 
         self.idioma: str = "PT"
         self.nome_save_atual: str | None = None
@@ -303,6 +303,7 @@ class App(ctk.CTk):
         self.ordem_coluna: str | None = None
         self.ordem_reversa: bool = False
         self.titulos_colunas: dict[str, str] = {}
+        self._ultimo_resize_id: str | None = None
 
         self.mostrar_ca_var = ctk.BooleanVar(value=False)
         self.mostrar_pa_var = ctk.BooleanVar(value=False)
@@ -469,6 +470,8 @@ class App(ctk.CTk):
     def _construir_tabela(self):
         frame_tabela = ctk.CTkFrame(self)
         frame_tabela.pack(fill="both", expand=True, padx=15, pady=(8, 10))
+        frame_tabela.grid_rowconfigure(0, weight=1)
+        frame_tabela.grid_columnconfigure(0, weight=1)
 
         estilo = ttk.Style()
         estilo.theme_use("clam")
@@ -490,41 +493,92 @@ class App(ctk.CTk):
         )
         estilo.map("Treeview", background=[("selected", "#1f538d")])
 
-        colunas = ("nome", "pos", "idade", "clube", "ca", "pa", "valor", "salario", "contrato", "score")
+        colunas = ("nome", "pos", "idade", "clube", "valor", "salario", "contrato", "score", "ca", "pa")
         self.tabela = ttk.Treeview(frame_tabela, columns=colunas, show="headings")
 
         self._definir_titulos_colunas()
 
-        larguras = {
-            "nome": (210, "w"),
-            "pos": (105, "center"),
-            "idade": (60, "center"),
-            "clube": (195, "w"),
-            "ca": (55, "center"),
-            "pa": (55, "center"),
-            "valor": (95, "e"),
-            "salario": (110, "e"),
-            "contrato": (120, "center"),
-            "score": (80, "center"),
+        # (largura_base, largura_minima, alinhamento, peso_crescimento)
+        self._config_colunas = {
+            "nome": (175, 115, "w", 2.0),
+            "pos": (88, 72, "center", 0.8),
+            "idade": (56, 50, "center", 0.4),
+            "clube": (160, 105, "w", 1.8),
+            "valor": (82, 68, "e", 0.7),
+            "salario": (95, 78, "e", 0.8),
+            "contrato": (105, 88, "center", 0.9),
+            "score": (68, 58, "center", 0.6),
+            "ca": (48, 44, "center", 0.4),
+            "pa": (48, 44, "center", 0.4),
         }
 
-        for col, (largura, alinhamento) in larguras.items():
+        for col, (largura, min_largura, alinhamento, _) in self._config_colunas.items():
             self.tabela.heading(
                 col,
                 text=self.titulos_colunas[col],
                 command=lambda c=col: self.ordenar_por_coluna(c),
             )
-            self.tabela.column(col, width=largura, anchor=alinhamento)
+            self.tabela.column(col, width=largura, minwidth=min_largura, anchor=alinhamento, stretch=True)
 
         self._aplicar_visibilidade_colunas_ca_pa()
 
         self.tabela.bind("<Double-1>", self.abrir_ficha_jogador)
+        self.tabela.bind("<Configure>", self._agendar_ajuste_colunas)
 
-        scrollbar = ttk.Scrollbar(frame_tabela, orient="vertical", command=self.tabela.yview)
-        self.tabela.configure(yscrollcommand=scrollbar.set)
+        scrollbar_y = ttk.Scrollbar(frame_tabela, orient="vertical", command=self.tabela.yview)
+        scrollbar_x = ttk.Scrollbar(frame_tabela, orient="horizontal", command=self.tabela.xview)
+        self.tabela.configure(yscrollcommand=scrollbar_y.set, xscrollcommand=scrollbar_x.set)
 
-        self.tabela.pack(side="left", fill="both", expand=True, padx=(8, 0), pady=8)
-        scrollbar.pack(side="right", fill="y", padx=(0, 8), pady=8)
+        self.tabela.grid(row=0, column=0, sticky="nsew", padx=(8, 0), pady=(8, 0))
+        scrollbar_y.grid(row=0, column=1, sticky="ns", padx=(0, 8), pady=(8, 0))
+        scrollbar_x.grid(row=1, column=0, sticky="ew", padx=(8, 0), pady=(0, 8))
+
+    def _agendar_ajuste_colunas(self, _event):
+        if self._ultimo_resize_id is not None:
+            self.after_cancel(self._ultimo_resize_id)
+        self._ultimo_resize_id = self.after(40, self._ajustar_larguras_colunas)
+
+    def _ajustar_larguras_colunas(self):
+        self._ultimo_resize_id = None
+        if not hasattr(self, "tabela"):
+            return
+
+        visiveis = list(self.tabela["displaycolumns"])
+        if not visiveis:
+            return
+
+        largura_total = self.tabela.winfo_width()
+        if largura_total <= 1:
+            return
+
+        bases = {c: self._config_colunas[c][0] for c in visiveis}
+        minimos = {c: self._config_colunas[c][1] for c in visiveis}
+        pesos = {c: self._config_colunas[c][3] for c in visiveis}
+
+        soma_minimos = sum(minimos.values())
+        soma_bases = sum(bases.values())
+
+        if largura_total <= soma_minimos:
+            for c in visiveis:
+                self.tabela.column(c, width=minimos[c])
+            return
+
+        if largura_total <= soma_bases:
+            # Reduz proporcionalmente as colunas maiores sem esmagar CA/PA/Score abaixo do mínimo
+            excesso_reduzir = soma_bases - largura_total
+            margens = {c: max(0, bases[c] - minimos[c]) for c in visiveis}
+            total_margem = sum(margens.values()) or 1
+            for c in visiveis:
+                reducao = excesso_reduzir * (margens[c] / total_margem)
+                self.tabela.column(c, width=max(minimos[c], int(bases[c] - reducao)))
+            return
+
+        # Distribui espaço extra pelos pesos (priorizando Nome e Clube)
+        extra = largura_total - soma_bases
+        total_peso = sum(pesos.values()) or 1.0
+        for c in visiveis:
+            nova_largura = int(bases[c] + extra * (pesos[c] / total_peso))
+            self.tabela.column(c, width=max(minimos[c], nova_largura))
 
     def _definir_titulos_colunas(self):
         self.titulos_colunas = {
@@ -532,22 +586,22 @@ class App(ctk.CTk):
             "pos": t("col_pos", self.idioma),
             "idade": t("col_idade", self.idioma),
             "clube": t("col_clube", self.idioma),
-            "ca": t("col_ca", self.idioma),
-            "pa": t("col_pa", self.idioma),
             "valor": t("col_valor", self.idioma),
             "salario": t("col_salario", self.idioma),
             "contrato": t("col_contrato", self.idioma),
             "score": t("col_score", self.idioma),
+            "ca": t("col_ca", self.idioma),
+            "pa": t("col_pa", self.idioma),
         }
 
     def _aplicar_visibilidade_colunas_ca_pa(self):
-        visiveis = ["nome", "pos", "idade", "clube"]
+        visiveis = ["nome", "pos", "idade", "clube", "valor", "salario", "contrato", "score"]
         if self.mostrar_ca_var.get():
             visiveis.append("ca")
         if self.mostrar_pa_var.get():
             visiveis.append("pa")
-        visiveis.extend(["valor", "salario", "contrato", "score"])
         self.tabela["displaycolumns"] = tuple(visiveis)
+        self.after_idle(self._ajustar_larguras_colunas)
 
     def _ao_alterar_colunas_ca_pa(self):
         self._aplicar_visibilidade_colunas_ca_pa()
@@ -840,10 +894,6 @@ class App(ctk.CTk):
                 return jogador.idade if jogador.idade is not None else -1
             if coluna == "clube":
                 return (jogador.clube or "").lower()
-            if coluna == "ca":
-                return jogador.capacidade_atual if jogador.capacidade_atual is not None else -1
-            if coluna == "pa":
-                return jogador.potencial if jogador.potencial is not None else -1
             if coluna == "valor":
                 return jogador.valor_mercado or 0
             if coluna == "salario":
@@ -852,6 +902,10 @@ class App(ctk.CTk):
                 return str(jogador.fim_contrato) if jogador.fim_contrato else "0000-00-00"
             if coluna == "score":
                 return score
+            if coluna == "ca":
+                return jogador.capacidade_atual if jogador.capacidade_atual is not None else -1
+            if coluna == "pa":
+                return jogador.potencial if jogador.potencial is not None else -1
             return 0
 
         self.resultados_atuais.sort(key=chave, reverse=self.ordem_reversa)
@@ -876,12 +930,12 @@ class App(ctk.CTk):
                     melhores_pos,
                     jogador.idade if jogador.idade is not None else "-",
                     clube,
-                    jogador.capacidade_atual if jogador.capacidade_atual is not None else "-",
-                    jogador.potencial if jogador.potencial is not None else "-",
                     formatar_valor_mercado(jogador.valor_mercado),
                     formatar_salario(jogador.salario, self.idioma),
                     contrato,
                     f"{score:.2f}",
+                    jogador.capacidade_atual if jogador.capacidade_atual is not None else "-",
+                    jogador.potencial if jogador.potencial is not None else "-",
                 ),
             )
 
