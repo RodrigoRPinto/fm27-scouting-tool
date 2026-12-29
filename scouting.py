@@ -7,9 +7,12 @@
 from models import Jogador
 from datetime import date
 
+
 def filtrar_jogadores(
     jogadores: list[Jogador],
     posicao_desejada: str | None = None,
+    posicoes_desejadas: list[str] | tuple[str, ...] | None = None,
+    modo_posicao: str = "ou",  # "ou" | "e"
     familiaridade_posicao_min: int = 15,
     idade_max: int | None = None,
     idade_min: int = 0,
@@ -21,14 +24,31 @@ def filtrar_jogadores(
     filtrados = []
     termo_nome = nome_pesquisa.strip().lower() if nome_pesquisa else None
 
+    lista_posicoes: list[str] = []
+    if posicoes_desejadas:
+        lista_posicoes = [p.strip().lower() for p in posicoes_desejadas if p and p.strip()]
+    elif posicao_desejada:
+        lista_posicoes = [posicao_desejada.strip().lower()]
+
+    modo = (modo_posicao or "ou").strip().lower()
+
     for jogador in jogadores:
         if termo_nome and termo_nome not in (jogador.nome or "").lower():
             continue
 
-        if posicao_desejada is not None:
-            familiaridade = jogador.posicoes.get(posicao_desejada.lower(), 0)
-            if familiaridade < familiaridade_posicao_min:
-                continue
+        if lista_posicoes:
+            if modo == "e":
+                if not all(
+                    jogador.posicoes.get(pos, 0) >= familiaridade_posicao_min
+                    for pos in lista_posicoes
+                ):
+                    continue
+            else:
+                if not any(
+                    jogador.posicoes.get(pos, 0) >= familiaridade_posicao_min
+                    for pos in lista_posicoes
+                ):
+                    continue
 
         if jogador.idade is None:
             if idade_max is not None or idade_min > 0:
@@ -63,8 +83,12 @@ def filtrar_jogadores(
     return filtrados
 
 
-def rankear_por_score(jogadores: list[Jogador], posicao: str | None = None, prioridades: dict[str, int] | None = None, 
-                      top_n: int = 20 ) -> list[tuple[Jogador, float]]:
+def rankear_por_score(
+    jogadores: list[Jogador],
+    posicao: str | None = None,
+    prioridades: dict[str, int] | None = None,
+    top_n: int = 20,
+) -> list[tuple[Jogador, float]]:
     resultado = []
     for jogador in jogadores:
         score = jogador.calcular_score(posicao, prioridades)
@@ -72,12 +96,18 @@ def rankear_por_score(jogadores: list[Jogador], posicao: str | None = None, prio
 
     resultado.sort(key=lambda item: item[1], reverse=True)
     return resultado[:top_n]
-        
-    
-def encontrar_oportunidades_livres(jogadores: list[Jogador], data_atual: date, 
-                                   meses: int = 6, score_min: float | None = None, numero_jogadores: int = 20, 
-                                   posicao: str | None = None, prioridades: dict[str, int] | None = None,
-                                   incluir_jogadores_livres: bool = True) -> list[tuple[Jogador, float]]:
+
+
+def encontrar_oportunidades_livres(
+    jogadores: list[Jogador],
+    data_atual: date,
+    meses: int = 6,
+    score_min: float | None = None,
+    numero_jogadores: int = 20,
+    posicao: str | None = None,
+    prioridades: dict[str, int] | None = None,
+    incluir_jogadores_livres: bool = True,
+) -> list[tuple[Jogador, float]]:
     resultado = []
 
     for jogador in jogadores:
@@ -93,6 +123,5 @@ def encontrar_oportunidades_livres(jogadores: list[Jogador], data_atual: date,
 
         resultado.append((jogador, score))
 
-    resultado.sort(key=lambda item: item[1], reverse = True)
-    resultado= resultado[:numero_jogadores]
-    return resultado
+    resultado.sort(key=lambda item: item[1], reverse=True)
+    return resultado[:numero_jogadores]

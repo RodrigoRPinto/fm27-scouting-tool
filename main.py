@@ -17,6 +17,66 @@ from idiomas import t, traduzir_categoria, traduzir_atributo
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("blue")
 
+# Mapeamento entre código interno (models/fmsave) e sigla PT pedida
+POS_INTERNA_PARA_PT: dict[str, str] = {
+    "gk": "GR",
+    "dc": "DC",
+    "dl": "DE",
+    "dr": "DD",
+    "wbl": "ALA E",
+    "wbr": "ALA D",
+    "dm": "MD",
+    "mc": "MC",
+    "ml": "ME",
+    "mr": "MD",
+    "aml": "MOE",
+    "amc": "MO",
+    "amr": "MOD",
+    "stc": "PL",
+}
+
+POS_INTERNA_PARA_EN: dict[str, str] = {
+    "gk": "GK",
+    "dc": "CB",
+    "dl": "LB",
+    "dr": "RB",
+    "wbl": "WB L",
+    "wbr": "WB R",
+    "dm": "DM",
+    "mc": "CM",
+    "ml": "LM",
+    "mr": "RM",
+    "aml": "AML",
+    "amc": "AMC",
+    "amr": "AMR",
+    "stc": "ST",
+}
+
+# Coordenadas normalizadas (x, y) no campinho para cada posição interna
+CAMPINHO_POSICOES: dict[str, tuple[float, float]] = {
+    "stc": (0.50, 0.10),
+    "aml": (0.18, 0.25),
+    "amc": (0.50, 0.27),
+    "amr": (0.82, 0.25),
+    "ml": (0.14, 0.47),
+    "mc": (0.50, 0.48),
+    "mr": (0.86, 0.47),
+    "wbl": (0.16, 0.62),
+    "dm": (0.50, 0.64),
+    "wbr": (0.84, 0.62),
+    "dl": (0.18, 0.78),
+    "dc": (0.50, 0.80),
+    "dr": (0.82, 0.78),
+    "gk": (0.50, 0.92),
+}
+
+
+def sigla_posicao(pos_interna: str, idioma: str = "PT") -> str:
+    chave = pos_interna.lower()
+    if idioma == "EN":
+        return POS_INTERNA_PARA_EN.get(chave, chave.upper())
+    return POS_INTERNA_PARA_PT.get(chave, chave.upper())
+
 
 def formatar_salario(valor: int | None, idioma: str = "PT") -> str:
     if not valor:
@@ -47,6 +107,119 @@ def cor_atributo(valor: float) -> str:
     if valor >= 10:
         return "#ffee58"  # amarelo
     return "#bdbdbd"      # cinza
+
+
+class JanelaSelecaoPosicoes(ctk.CTkToplevel):
+    def __init__(self, master, posicoes_atuais: list[str], ao_aplicar, idioma: str = "PT"):
+        super().__init__(master)
+        self.idioma = idioma
+        self.ao_aplicar = ao_aplicar
+        self.title("Posições" if idioma == "PT" else "Positions")
+        self.geometry("460x600")
+        self.resizable(False, False)
+        self.transient(master)
+        self.grab_set()
+
+        ctk.CTkLabel(
+            self,
+            text="Clica nas posições no campo:" if idioma == "PT" else "Click positions on the pitch:",
+            font=("Segoe UI", 13, "bold"),
+        ).pack(pady=(12, 6))
+
+        self.canvas = ctk.CTkCanvas(
+            self,
+            width=420,
+            height=470,
+            bg="#1b5e20",
+            highlightthickness=2,
+            highlightbackground="#4caf50",
+        )
+        self.canvas.pack(padx=16, pady=4)
+        self._desenhar_campo()
+
+        atuais_set = {p.lower() for p in posicoes_atuais}
+        self.selecionadas: set[str] = {
+            p.lower() for p in CAMPINHO_POSICOES if p.lower() in atuais_set
+        }
+        self.botoes_pos: dict[str, ctk.CTkButton] = {}
+
+        for pos_interna, (rx, ry) in CAMPINHO_POSICOES.items():
+            texto = sigla_posicao(pos_interna, idioma)
+            btn = ctk.CTkButton(
+                self.canvas,
+                text=texto,
+                width=58,
+                height=28,
+                corner_radius=14,
+                font=("Segoe UI", 10, "bold"),
+                command=lambda p=pos_interna: self._toggle_posicao(p),
+            )
+            x = int(rx * 420)
+            y = int(ry * 470)
+            self.canvas.create_window(x, y, window=btn)
+            self.botoes_pos[pos_interna] = btn
+
+        self._atualizar_cores_botoes()
+
+        barra = ctk.CTkFrame(self, fg_color="transparent")
+        barra.pack(fill="x", padx=16, pady=(8, 12))
+
+        ctk.CTkButton(
+            barra,
+            text="Limpar" if idioma == "PT" else "Clear",
+            fg_color="#616161",
+            hover_color="#424242",
+            width=110,
+            command=self._limpar,
+        ).pack(side="left")
+
+        ctk.CTkButton(
+            barra,
+            text=t("aplicar", idioma),
+            width=110,
+            command=self._aplicar,
+        ).pack(side="right")
+
+    def _desenhar_campo(self):
+        c = self.canvas
+        cor_linha = "#81c784"
+        # Contorno e meio-campo
+        c.create_rectangle(14, 14, 406, 456, outline=cor_linha, width=2)
+        c.create_line(14, 235, 406, 235, fill=cor_linha, width=2)
+        c.create_oval(165, 190, 255, 280, outline=cor_linha, width=2)
+        # Grande área cima / baixo
+        c.create_rectangle(95, 14, 325, 95, outline=cor_linha, width=2)
+        c.create_rectangle(95, 375, 325, 456, outline=cor_linha, width=2)
+        # Pequena área cima / baixo
+        c.create_rectangle(155, 14, 265, 46, outline=cor_linha, width=1.5)
+        c.create_rectangle(155, 424, 265, 456, outline=cor_linha, width=1.5)
+
+    def _toggle_posicao(self, pos_interna: str):
+        if pos_interna in self.selecionadas:
+            self.selecionadas.remove(pos_interna)
+        else:
+            self.selecionadas.add(pos_interna)
+        self._atualizar_cores_botoes()
+
+    def _atualizar_cores_botoes(self):
+        ordem = list(CAMPINHO_POSICOES.keys())
+        for pos in ordem:
+            ativa = pos in self.selecionadas
+            self.botoes_pos[pos].configure(
+                fg_color="#1976d2" if ativa else "#263238",
+                hover_color="#1565c0" if ativa else "#37474f",
+                border_width=2 if ativa else 1,
+                border_color="#ffffff" if ativa else "#90a4ae",
+            )
+
+    def _limpar(self):
+        self.selecionadas.clear()
+        self._atualizar_cores_botoes()
+
+    def _aplicar(self):
+        ordenada = [p for p in CAMPINHO_POSICOES if p in self.selecionadas]
+        self.ao_aplicar(ordenada)
+        self.destroy()
 
 
 class JanelaFichaJogador(ctk.CTkToplevel):
@@ -105,7 +278,7 @@ class JanelaFichaJogador(ctk.CTkToplevel):
 
         # Posições com familiaridade > 10
         pos_relevantes = sorted(
-            [(p.upper(), v) for p, v in jogador.posicoes.items() if v > 10],
+            [(sigla_posicao(p, idioma), v) for p, v in jogador.posicoes.items() if v > 10],
             key=lambda x: x[1],
             reverse=True,
         )
@@ -290,8 +463,8 @@ class App(ctk.CTk):
     def __init__(self):
         super().__init__()
         self.title("FM27 Scouting Tool — Made by Rodrigo Pinto")
-        self.geometry("1360x760")
-        self.minsize(1000, 620)
+        self.geometry("1380x760")
+        self.minsize(1040, 620)
 
         self.idioma: str = "PT"
         self.nome_save_atual: str | None = None
@@ -300,6 +473,8 @@ class App(ctk.CTk):
         self.resultados_atuais: list[tuple[Jogador, float]] = []
         self.atributos_minimos: dict[str, float] = {}
         self.prioridades: dict[str, int] = {}
+        self.posicoes_selecionadas: list[str] = []
+        self.modo_posicao: str = "ou"  # "ou" | "e"
         self.ordem_coluna: str | None = None
         self.ordem_reversa: bool = False
         self.titulos_colunas: dict[str, str] = {}
@@ -352,59 +527,100 @@ class App(ctk.CTk):
         self.seletor_idioma.set(self.idioma)
         self.seletor_idioma.pack(side="right", padx=12, pady=10)
 
+    def _texto_btn_posicoes(self) -> str:
+        n = len(self.posicoes_selecionadas)
+        if n == 0:
+            return t("todas", self.idioma)
+        if n <= 3:
+            return ", ".join(sigla_posicao(p, self.idioma) for p in self.posicoes_selecionadas)
+        return t("posicoes_selecionadas", self.idioma, n=n)
+
+    def _ao_mudar_modo_posicao(self, valor: str):
+        self.modo_posicao = "e" if valor in ("E", "AND") else "ou"
+
+    def _abrir_selecao_posicoes(self):
+        JanelaSelecaoPosicoes(
+            self,
+            self.posicoes_selecionadas,
+            self._posicoes_aplicadas,
+            self.idioma,
+        )
+
+    def _posicoes_aplicadas(self, selecionadas: list[str]):
+        self.posicoes_selecionadas = selecionadas
+        self.btn_posicoes.configure(text=self._texto_btn_posicoes())
+
     def _construir_filtros(self):
         frame_filtros = ctk.CTkFrame(self)
         frame_filtros.pack(fill="x", padx=15, pady=8)
 
-        # Linha 1: Nome, Posição, Idades, Valor máx, Salário máx, Score mín, Top N
+        # Linha 1: Nome, Posições (campinho) + OU/E, Idades, Valor máx, Salário máx, Score mín, Top N
         self.lbl_nome = ctk.CTkLabel(frame_filtros, text=t("nome", self.idioma))
         self.lbl_nome.grid(row=0, column=0, padx=(10, 4), pady=10, sticky="w")
-        self.ent_nome = ctk.CTkEntry(frame_filtros, width=130, placeholder_text="Ex: Yamal")
+        self.ent_nome = ctk.CTkEntry(frame_filtros, width=120, placeholder_text="Ex: Yamal")
         self.ent_nome.grid(row=0, column=1, padx=(0, 10), pady=10)
 
         self.lbl_posicao = ctk.CTkLabel(frame_filtros, text=t("posicao", self.idioma))
         self.lbl_posicao.grid(row=0, column=2, padx=(0, 4), pady=10, sticky="w")
-        posicoes = [t("todas", self.idioma)] + [p.upper() for p in Jogador.posicoes_possiveis]
-        self.cmb_posicao = ctk.CTkComboBox(frame_filtros, values=posicoes, width=85)
-        self.cmb_posicao.set(t("todas", self.idioma))
-        self.cmb_posicao.grid(row=0, column=3, padx=(0, 10), pady=10)
+
+        frame_pos = ctk.CTkFrame(frame_filtros, fg_color="transparent")
+        frame_pos.grid(row=0, column=3, columnspan=2, padx=(0, 10), pady=10, sticky="w")
+
+        self.btn_posicoes = ctk.CTkButton(
+            frame_pos,
+            text=self._texto_btn_posicoes(),
+            width=145,
+            fg_color="#37474f",
+            hover_color="#263238",
+            command=self._abrir_selecao_posicoes,
+        )
+        self.btn_posicoes.pack(side="left", padx=(0, 6))
+
+        self.seg_modo_pos = ctk.CTkSegmentedButton(
+            frame_pos,
+            values=[t("modo_pos_ou", self.idioma), t("modo_pos_e", self.idioma)],
+            width=74,
+            command=self._ao_mudar_modo_posicao,
+        )
+        self.seg_modo_pos.set(t("modo_pos_ou", self.idioma))
+        self.seg_modo_pos.pack(side="left")
 
         self.lbl_idade = ctk.CTkLabel(frame_filtros, text=t("idade", self.idioma))
-        self.lbl_idade.grid(row=0, column=4, padx=(0, 4), pady=10, sticky="w")
+        self.lbl_idade.grid(row=0, column=5, padx=(0, 4), pady=10, sticky="w")
         frame_idade = ctk.CTkFrame(frame_filtros, fg_color="transparent")
-        frame_idade.grid(row=0, column=5, padx=(0, 10), pady=10)
-        self.ent_idade_min = ctk.CTkEntry(frame_idade, width=42, placeholder_text="0")
+        frame_idade.grid(row=0, column=6, padx=(0, 10), pady=10)
+        self.ent_idade_min = ctk.CTkEntry(frame_idade, width=40, placeholder_text="0")
         self.ent_idade_min.pack(side="left")
         ctk.CTkLabel(frame_idade, text="-").pack(side="left", padx=3)
         self.ent_idade_max = ctk.CTkEntry(
-            frame_idade, width=42, placeholder_text=t("max", self.idioma)
+            frame_idade, width=40, placeholder_text=t("max", self.idioma)
         )
         self.ent_idade_max.pack(side="left")
 
         self.lbl_valor_max = ctk.CTkLabel(frame_filtros, text=t("valor_max", self.idioma))
-        self.lbl_valor_max.grid(row=0, column=6, padx=(0, 4), pady=10, sticky="w")
+        self.lbl_valor_max.grid(row=0, column=7, padx=(0, 4), pady=10, sticky="w")
         self.ent_valor_max = ctk.CTkEntry(
-            frame_filtros, width=90, placeholder_text=t("sem_limite", self.idioma)
-        )
-        self.ent_valor_max.grid(row=0, column=7, padx=(0, 10), pady=10)
-
-        self.lbl_salario_max = ctk.CTkLabel(frame_filtros, text=t("salario_max", self.idioma))
-        self.lbl_salario_max.grid(row=0, column=8, padx=(0, 4), pady=10, sticky="w")
-        self.ent_salario_max = ctk.CTkEntry(
             frame_filtros, width=85, placeholder_text=t("sem_limite", self.idioma)
         )
-        self.ent_salario_max.grid(row=0, column=9, padx=(0, 10), pady=10)
+        self.ent_valor_max.grid(row=0, column=8, padx=(0, 10), pady=10)
+
+        self.lbl_salario_max = ctk.CTkLabel(frame_filtros, text=t("salario_max", self.idioma))
+        self.lbl_salario_max.grid(row=0, column=9, padx=(0, 4), pady=10, sticky="w")
+        self.ent_salario_max = ctk.CTkEntry(
+            frame_filtros, width=80, placeholder_text=t("sem_limite", self.idioma)
+        )
+        self.ent_salario_max.grid(row=0, column=10, padx=(0, 10), pady=10)
 
         self.lbl_score_min = ctk.CTkLabel(frame_filtros, text=t("score_min", self.idioma))
-        self.lbl_score_min.grid(row=0, column=10, padx=(0, 4), pady=10, sticky="w")
-        self.ent_score_min = ctk.CTkEntry(frame_filtros, width=55, placeholder_text="Ex: 13")
-        self.ent_score_min.grid(row=0, column=11, padx=(0, 10), pady=10)
+        self.lbl_score_min.grid(row=0, column=11, padx=(0, 4), pady=10, sticky="w")
+        self.ent_score_min = ctk.CTkEntry(frame_filtros, width=52, placeholder_text="Ex: 13")
+        self.ent_score_min.grid(row=0, column=12, padx=(0, 10), pady=10)
 
         self.lbl_top = ctk.CTkLabel(frame_filtros, text=t("top", self.idioma))
-        self.lbl_top.grid(row=0, column=12, padx=(0, 4), pady=10, sticky="w")
-        self.ent_top_n = ctk.CTkEntry(frame_filtros, width=50)
+        self.lbl_top.grid(row=0, column=13, padx=(0, 4), pady=10, sticky="w")
+        self.ent_top_n = ctk.CTkEntry(frame_filtros, width=48)
         self.ent_top_n.insert(0, "50")
-        self.ent_top_n.grid(row=0, column=13, padx=(0, 10), pady=10)
+        self.ent_top_n.grid(row=0, column=14, padx=(0, 10), pady=10)
 
         # Linha 2: Botão unificado + checkboxes + Reset + Pesquisar + Exportar
         self.btn_atributos = ctk.CTkButton(
@@ -418,7 +634,7 @@ class App(ctk.CTk):
         self.btn_atributos.grid(row=1, column=0, columnspan=4, padx=(10, 10), pady=(0, 10), sticky="w")
 
         frame_checks = ctk.CTkFrame(frame_filtros, fg_color="transparent")
-        frame_checks.grid(row=1, column=4, columnspan=6, padx=(0, 10), pady=(0, 10), sticky="w")
+        frame_checks.grid(row=1, column=4, columnspan=7, padx=(0, 10), pady=(0, 10), sticky="w")
 
         self.chk_livres = ctk.CTkCheckBox(frame_checks, text=t("so_livres", self.idioma))
         self.chk_livres.pack(side="left", padx=(0, 14))
@@ -447,7 +663,7 @@ class App(ctk.CTk):
             hover_color="#8e0000",
             command=self.resetar_filtros,
         )
-        self.btn_reset.grid(row=1, column=10, columnspan=2, padx=(0, 8), pady=(0, 10), sticky="e")
+        self.btn_reset.grid(row=1, column=11, columnspan=2, padx=(0, 8), pady=(0, 10), sticky="e")
 
         self.btn_pesquisar = ctk.CTkButton(
             frame_filtros,
@@ -455,7 +671,7 @@ class App(ctk.CTk):
             width=105,
             command=self.pesquisar,
         )
-        self.btn_pesquisar.grid(row=1, column=12, padx=(0, 8), pady=(0, 10), sticky="e")
+        self.btn_pesquisar.grid(row=1, column=13, padx=(0, 8), pady=(0, 10), sticky="e")
 
         self.btn_exportar = ctk.CTkButton(
             frame_filtros,
@@ -465,7 +681,7 @@ class App(ctk.CTk):
             hover_color="#1b5e20",
             command=self.exportar_csv,
         )
-        self.btn_exportar.grid(row=1, column=13, padx=(0, 10), pady=(0, 10), sticky="e")
+        self.btn_exportar.grid(row=1, column=14, padx=(0, 10), pady=(0, 10), sticky="e")
 
     def _construir_tabela(self):
         frame_tabela = ctk.CTkFrame(self)
@@ -501,7 +717,7 @@ class App(ctk.CTk):
         # (largura_base, largura_minima, alinhamento, peso_crescimento)
         self._config_colunas = {
             "nome": (175, 115, "w", 2.0),
-            "pos": (88, 72, "center", 0.8),
+            "pos": (96, 76, "center", 0.8),
             "idade": (56, 50, "center", 0.4),
             "clube": (160, 105, "w", 1.8),
             "valor": (82, 68, "e", 0.7),
@@ -564,7 +780,6 @@ class App(ctk.CTk):
             return
 
         if largura_total <= soma_bases:
-            # Reduz proporcionalmente as colunas maiores sem esmagar CA/PA/Score abaixo do mínimo
             excesso_reduzir = soma_bases - largura_total
             margens = {c: max(0, bases[c] - minimos[c]) for c in visiveis}
             total_margem = sum(margens.values()) or 1
@@ -573,7 +788,6 @@ class App(ctk.CTk):
                 self.tabela.column(c, width=max(minimos[c], int(bases[c] - reducao)))
             return
 
-        # Distribui espaço extra pelos pesos (priorizando Nome e Clube)
         extra = largura_total - soma_bases
         total_peso = sum(pesos.values()) or 1.0
         for c in visiveis:
@@ -612,18 +826,17 @@ class App(ctk.CTk):
     def mudar_idioma(self, novo_idioma: str):
         if novo_idioma == self.idioma:
             return
-        idioma_anterior = self.idioma
         self.idioma = novo_idioma
 
         self.btn_carregar.configure(text=t("carregar_save", self.idioma))
         self.lbl_nome.configure(text=t("nome", self.idioma))
         self.lbl_posicao.configure(text=t("posicao", self.idioma))
 
-        pos_atual = self.cmb_posicao.get()
-        novas_posicoes = [t("todas", self.idioma)] + [p.upper() for p in Jogador.posicoes_possiveis]
-        self.cmb_posicao.configure(values=novas_posicoes)
-        if pos_atual == t("todas", idioma_anterior):
-            self.cmb_posicao.set(t("todas", self.idioma))
+        self.btn_posicoes.configure(text=self._texto_btn_posicoes())
+        self.seg_modo_pos.configure(values=[t("modo_pos_ou", self.idioma), t("modo_pos_e", self.idioma)])
+        self.seg_modo_pos.set(
+            t("modo_pos_e", self.idioma) if self.modo_posicao == "e" else t("modo_pos_ou", self.idioma)
+        )
 
         self.lbl_idade.configure(text=t("idade", self.idioma))
         self.ent_idade_max.configure(placeholder_text=t("max", self.idioma))
@@ -714,7 +927,11 @@ class App(ctk.CTk):
 
     def resetar_filtros(self):
         self.ent_nome.delete(0, "end")
-        self.cmb_posicao.set(t("todas", self.idioma))
+        self.posicoes_selecionadas = []
+        self.btn_posicoes.configure(text=self._texto_btn_posicoes())
+        self.modo_posicao = "ou"
+        self.seg_modo_pos.set(t("modo_pos_ou", self.idioma))
+
         self.ent_idade_min.delete(0, "end")
         self.ent_idade_max.delete(0, "end")
         self.ent_valor_max.delete(0, "end")
@@ -824,12 +1041,13 @@ class App(ctk.CTk):
             score_min = self._ler_float_opcional(self.ent_score_min, "Score mín" if self.idioma == "PT" else "Min score")
             top_n = self._ler_int_opcional(self.ent_top_n, "Top") or 50
 
-            pos_texto = self.cmb_posicao.get()
-            posicao = None if pos_texto == t("todas", self.idioma) else pos_texto.lower()
+            posicoes_filtro = self.posicoes_selecionadas or None
+            posicao_score = posicoes_filtro[0].lower() if posicoes_filtro else None
 
             filtrados = filtrar_jogadores(
                 self.plantel,
-                posicao_desejada=posicao,
+                posicoes_desejadas=posicoes_filtro,
+                modo_posicao=self.modo_posicao,
                 idade_min=idade_min,
                 idade_max=idade_max,
                 salario_max=salario_max,
@@ -843,14 +1061,14 @@ class App(ctk.CTk):
                     filtrados,
                     data_atual=self.data_jogo,
                     score_min=score_min,
-                    posicao=posicao,
+                    posicao=posicao_score,
                     prioridades=self.prioridades or None,
                     numero_jogadores=top_n,
                 )
             else:
                 resultados = rankear_por_score(
                     filtrados,
-                    posicao=posicao,
+                    posicao=posicao_score,
                     prioridades=self.prioridades or None,
                     top_n=len(filtrados) if score_min is not None else top_n,
                 )
@@ -889,7 +1107,7 @@ class App(ctk.CTk):
             if coluna == "nome":
                 return (jogador.nome or "").lower()
             if coluna == "pos":
-                return ", ".join(jogador.melhor_posicao()).lower()
+                return ", ".join(sigla_posicao(p, self.idioma) for p in jogador.melhor_posicao()).lower()
             if coluna == "idade":
                 return jogador.idade if jogador.idade is not None else -1
             if coluna == "clube":
@@ -917,7 +1135,7 @@ class App(ctk.CTk):
             self.tabela.delete(item)
 
         for jogador, score in resultados:
-            melhores_pos = ", ".join(jogador.melhor_posicao()).upper()
+            melhores_pos = ", ".join(sigla_posicao(p, self.idioma) for p in jogador.melhor_posicao())
             contrato = str(jogador.fim_contrato) if jogador.fim_contrato else t("livre", self.idioma)
             clube = jogador.clube or "-"
             if clube == "Sem Clube" and self.idioma == "EN":
